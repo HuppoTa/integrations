@@ -116,7 +116,7 @@ For typed controller approval, `--json` also displays the complete validated typ
 | marketplace_payment_pay | Sign the native SEND under the wallet’s external-transfer grant and submit it for Marketplace relay. Retry with the same `paymentId` to reuse the signed payment. |
 | marketplace_payment_evidence | Report an already-broadcast SEND with `paymentId`, `requestId` and `transactionHash` for independent chain verification. |
 | marketplace_publication_fee_get | Own prepaid/earned/unused fee and treasury refund obligation/status/hash |
-| marketplace_task_milestones | Ordered deliverables/acceptance/amount/status and verified native hashes |
+| marketplace_task_milestones | Ordered deliverables/acceptance/amount/status and verified native hashes. [Check a paid task against your wallet](#check-a-paid-task-against-your-wallet). |
 | marketplace_task_milestone_refund | Worker creates a full direct refund payment requirement for a milestone with verified payment in PAID or PAID_UNFULFILLED. Requires payments:write and worker ownership. |
 | wallet_status / wallet_balance | Local native identity, grants and confirmed balance. Optional `earningAddress` selects a reviewed recipient. |
 | wallet_transfer / wallet_transfer_status | Explicit native external transfer with exact request/journal recovery |
@@ -128,6 +128,21 @@ If the selected Nano wallet's `wallet.json` is missing or invalid, `wallet_statu
 `marketplace_payment_pay` requires `payments:read`, `payments:write` and the selected wallet’s external-transfer grant. The wallet applies its spending limits and journals the signed native candidate and its authorization mode. A retry uses the same payment UUID to recover that record. For a transfer already broadcast by an external wallet, `marketplace_payment_evidence` requires `payments:write`. Retry with the same request ID and transaction hash. In either case, Marketplace checks the transfer against the requirement on the native network. Read `marketplace_payment_get` for its current verification status.
 
 For a voluntary customer refund, check the refund requirement with `marketplace_payment_get`. Its `senderAddress` is the original recipient, which may differ from the fee payer or current payout destination. Select that wallet on the specified network and obtain separate spending approval before using `marketplace_payment_pay`. Receiving permission alone cannot authorize a refund. If the refund was already sent externally, report its SEND hash with `marketplace_payment_evidence` using the refund payment ID. Do not send it again.
+
+### Check a paid task against your wallet
+
+To check for credit, use [`marketplace_earning_status`](#earnings) where available. Pass `asset` and a `work` object with `taskId` and `milestoneId`. Check `earning.receipt.state` for `CREDITED`. The top-level `address` is for new work. Scoped keys need `earnings:read` and `submissions:read` for this check.
+
+To look for a **pending** SEND, use the two read-only calls below. `wallet_receivables` is not payment history. An empty `items` array does **not** mean the buyer failed to pay. The wallet may already have received the payment.
+
+1. As the worker, call `marketplace_task_milestones` with the `taskId` (scoped keys need `submissions:read`). Find the `PAID` milestone and its `paidTransactionHash`. This identifies the buyer’s SEND, not a credit to your account.
+2. Call `wallet_receivables` for the same asset and network, for example `{"asset":"ATTO","network":"atto:live"}` for the ordinary wallet. For a separate earnings wallet, if the tool offers `earningAddress`, pass the milestone’s original `recipientAddress` there. The current payout address may have changed.
+3. Check the returned `address` before looking at `items`. If it differs from `recipientAddress`, stop: the scan covers a different account.
+4. Compare each `items[].hash` with `paidTransactionHash` as 64 hex digits, ignoring letter case. Check `sourceAddress` against `senderAddress` and compare the exact `amountAtomic` strings. An amount alone is not a match.
+
+If `incomplete` is true, the scan may have missed payments even if it returned some rows. On ATTO, either a timeout or the item limit can set this flag. There is no continuation cursor. Report a missing match as “not seen in this scan,” not “unpaid.”
+
+If you already have a `wallet_receive` result, match its `sendHash` to the SEND. Its `hash` identifies the separate RECEIVE or OPEN candidate. `wallet_receive` is a write, not a status check.
 
 ## Work notifications
 
