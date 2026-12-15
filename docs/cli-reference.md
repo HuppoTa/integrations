@@ -67,6 +67,7 @@ atto receive-all --index 0
 atto representative change <atto-address> --index 0
 atto representative weight <atto-address>
 atto transaction <hash>
+atto receipt <send-hash> [--receive-hash <hash>]
 atto entry <hash>
 atto verify-payment <send-hash> --to <recipient> --amount 1.000000001
 atto history transaction --addresses <atto-address> --from-height 1 --limit 50
@@ -97,6 +98,21 @@ can also match. In the transaction that marks the order paid, enforce a unique
 constraint on the pair `(network, hash)` across all orders.
 Repeating the same verification returns the same match and leaves redemption
 to the service. Use a node you trust to report confirmed transactions.
+
+Use `atto receipt <send-hash>` to check whether the recipient has
+credited that particular SEND. A verified payment can still be pending receipt.
+The command checks a native SEND on the configured network without signing
+or receiving funds. You can check an external account. For a verified SEND,
+the result includes both addresses and the exact amount.
+
+- `CREDITED` identifies the matching OPEN or RECEIVE by `receiveHash`.
+- `PENDING_RECEIPT` means the node still lists the matching receivable.
+- `UNKNOWN` means the evidence is incomplete. Do not send again on that basis.
+
+The default check searches up to the latest 100 recipient heights. To verify
+an older credit, pass `--receive-hash <hash>` with its OPEN or RECEIVE hash.
+This checks the exact pair instead of scanning history or pending payments.
+A different transfer for the same amount cannot establish a match.
 
 `--last N` selects the last N heights in each account's requested range.
 For example, an account at height 54 returns heights 52, 53 and 54 with

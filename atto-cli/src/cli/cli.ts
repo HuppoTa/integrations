@@ -53,7 +53,7 @@ export async function runCli(argv = process.argv): Promise<void> {
     const result = await app().call(name, compact(input));
     if (name === 'payment_verify') {
       if (!(result as { verified: boolean }).verified) process.exitCode = 1;
-    } else {
+    } else if (name !== 'receipt_get') {
       app().resumeWork();
     }
     output(result, name);

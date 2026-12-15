@@ -36,7 +36,7 @@ test('MCP discovers every shared operation and keeps recovery operations termina
   // Then
   const publicOperations = operations.filter(operation => !operation.internalOnly);
   assert.deepEqual(result.tools.map(tool => tool.name).sort(), publicOperations.map(operation => operation.name).sort());
-  assert.equal(result.tools.length, 39);
+  assert.equal(result.tools.length, 40);
   const verifier = result.tools.find(tool => tool.name === 'payment_verify');
   assert.equal(verifier.annotations.readOnlyHint, true);
   assert.equal(verifier.inputSchema.properties.amount.type, 'string');
@@ -74,6 +74,12 @@ test('MCP discovers every shared operation and keeps recovery operations termina
   assert.ok(result.tools.find(tool => tool.name === 'wallet_configure').inputSchema.properties.nodeBatchSize);
   assert.match(result.tools.find(tool => tool.name === 'entry_get').description, /subjectRole.*receiver.*sender.*representative/);
   assert.match(result.tools.find(tool => tool.name === 'transaction_get').description, /raw signed protocol/);
+  const receipt = result.tools.find(tool => tool.name === 'receipt_get');
+  assert.equal(receipt.annotations.readOnlyHint, true);
+  assert.equal(receipt.annotations.destructiveHint, false);
+  assert.deepEqual(receipt.inputSchema.required, ['sendHash']);
+  assert.ok(receipt.inputSchema.properties.receiveHash);
+  assert.match(receipt.description, /UNKNOWN/);
   assert.equal(result.tools.find(tool => tool.name === 'receivables_list').inputSchema.properties.cursor, undefined);
   assert.ok(result.tools.find(tool => tool.name === 'send').inputSchema.properties.destinationIndex);
   assert.equal(result.tools.find(tool => tool.name === 'send').inputSchema.required.includes('unit'), false);
