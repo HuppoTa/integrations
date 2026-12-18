@@ -13,11 +13,11 @@ export const searchQueryHelp = 'Search is case-insensitive. Plain words match wh
   + 'Spaces or uppercase AND require all terms in any order, even across fields. '
   + 'Uppercase OR matches either alternative. AND binds more tightly than OR. Use -sample to exclude a word. '
   + 'If nothing matches, try one word or remove a term. Omit cursor when changing q or other filters.';
-export const catalogQueryDescription = `${catalogQueryLimitMessage} ${searchQueryHelp}`;
-export const catalogQuery = z.string()
+// tools/list describes raw input. A maxLength there would also count the spaces we trim.
+export const catalogQuery = z.string().trim()
   .refine(value => value.length <= 2 * catalogQueryLimit && Array.from(value).length <= catalogQueryLimit
     && !/\p{Cc}/u.test(value), catalogQueryLimitMessage)
-  .meta({ maxLength: catalogQueryLimit, description: catalogQueryDescription });
+  .describe(`After trimming outer whitespace: ${catalogQueryLimitMessage} ${searchQueryHelp}`);
 export const indicativePrice = z.strictObject({
   usd: z.strictObject({
     price: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/),

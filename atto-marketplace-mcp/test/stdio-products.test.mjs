@@ -158,17 +158,17 @@ test('stdio Shop clients expose bounded public reads, scoped seller mutations, a
     assert.equal(invalidSeller.isError,true);
     assert.equal(requests.length,beforeInvalidSeller);
 
-    // The advertised bound counts Unicode code points, not UTF-16 code units.
+    // Clients must allow outer whitespace before the server checks the trimmed query.
     for (const name of ['marketplace_products_search','marketplace_tasks_history_search']) {
       const {inputSchema}=tools.tools.find(tool=>tool.name===name);
       for (const branch of inputSchema.anyOf??[inputSchema]) {
-        assert.equal(branch.properties.q.maxLength,120,name);
-        assert.match(branch.properties.q.description,/120 Unicode code points.*no control characters/i);
+        assert.equal(branch.properties.q.maxLength,undefined,name);
+        assert.match(branch.properties.q.description,/after trimming outer whitespace.*120 Unicode code points.*no control characters/i);
       }
     }
     for (const unit of ['x','🚀']) {
       const q=unit.repeat(120);
-      const atLimit=await client.callTool({name:'marketplace_products_search',arguments:{q}});
+      const atLimit=await client.callTool({name:'marketplace_products_search',arguments:{q:'  '+q+'  '}});
       assert.equal(atLimit.isError,undefined,contentText(atLimit));
       assert.equal(new URL(requests.at(-1).path,http.origin).searchParams.get('q'),q);
     }

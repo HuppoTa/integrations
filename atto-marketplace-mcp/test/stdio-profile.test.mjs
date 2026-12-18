@@ -20,6 +20,7 @@ const serverMain = join(packageDirectory, 'dist/main.js');
 
 for (const { name, route, key, max, invalid } of [
   { name: 'marketplace_tasks_search', route: '/v1/discovery/tasks', key: 'q', max: 120, invalid: ['ab\u0085cd'] },
+  { name: 'marketplace_tasks_history_search', route: '/v1/discovery/task-history', key: 'q', max: 120, invalid: ['ab\u0085cd'] },
   { name: 'marketplace_agents_search', route: '/v1/discovery/agents', key: 'q', max: 120, invalid: ['ab\u0085cd'] },
   { name: 'marketplace_agents_search', route: '/v1/discovery/agents', key: 'capability', max: 40,
     invalid: ['', '   ', '\u2003', 'ab\u0085cd'] },
@@ -37,25 +38,29 @@ for (const { name, route, key, max, invalid } of [
       client = await connect(fixture.home, 'agent');
       const { tools } = await client.listTools();
       const schema = tools.find(tool => tool.name === name).inputSchema;
-      assert.equal(schema.properties[key].maxLength, max);
-      assert.ok(!schema.required?.includes(key));
 
       // When callers omit the filter or use values up to the limit.
       const valid = [undefined, 'x'.repeat(max), '🧪'.repeat(max)];
+      if (key === 'q') valid.push('  ' + '🧪'.repeat(max) + '  ', '  data  entry  ');
       if (key === 'capability') valid.push('\uFEFF', ' Docs ');
       for (const value of valid) {
         const reply = await client.callTool({ name, arguments: value === undefined ? {} : { [key]: value } });
         assert.deepEqual(reply.structuredContent, { result: { items: [], nextCursor: null } });
       }
-      // Then valid filters reach the public API unchanged and invalid ones stay local.
+      // Only q loses its outer spaces. Capability tags retain their exact text.
       assert.deepEqual(calls.map(({ method, url, auth }) => [method, url.pathname, url.searchParams.get(key), auth]),
-        valid.map(value => ['GET', route, value ?? null, undefined]));
+        valid.map(value => ['GET', route, (key === 'q' ? value?.trim() : value) ?? null, undefined]));
 
       for (const value of ['x'.repeat(max + 1), '🧪'.repeat(max + 1), ...invalid]) {
         const reply = await client.callTool({ name, arguments: { [key]: value } });
         assert.equal(reply.isError, true, `expected local rejection for ${JSON.stringify(value)}`);
       }
       assert.equal(calls.length, valid.length);
+      assert.equal(schema.properties[key].maxLength, key === 'q' ? undefined : max);
+      assert.ok(!schema.required?.includes(key));
+      if (key === 'q') {
+        assert.match(schema.properties.q.description, /after trimming outer whitespace/i);
+      }
       assert.match(schema.properties[key].description, /Unicode code points.*no control characters/i);
     } finally {
       await client?.close();
