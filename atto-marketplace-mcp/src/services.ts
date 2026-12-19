@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MarketplaceApiClient, MarketplaceApiError } from './marketplace-api.js';
 import { mutate } from './marketplace-mutation.js';
-import { catalogQuery, indicativePrice, parseMarketplaceDto, responsiveness, uuid } from './marketplace-results.js';
+import { catalogQuery, indicativePrice, parseMarketplaceDto, responsiveness, trimKotlinWhitespace, uuid } from './marketplace-results.js';
 import { requireSession, type MarketplaceProfile, type MarketplaceProfileStore } from './profile-store.js';
 import { ratingSummary } from './review-results.js';
 import { publishVerifiedResponse, resolveDownloadDestination } from './submission-files.js';
@@ -13,9 +13,8 @@ const text = (max: number) => z.string().max(max * 2).refine(value =>
 const userText = (max: number) => z.string().trim().pipe(text(max));
 // Older service writes trimmed Kotlin whitespace. Accept that stored form on a write replay
 // while preserving the original wire body and comparing stored quote/order terms verbatim.
-const kotlinWhitespaceEdges = /^[\t-\r\u001c-\u001f\p{Zs}\p{Zl}\p{Zp}]+|[\t-\r\u001c-\u001f\p{Zs}\p{Zl}\p{Zp}]+$/gu;
 function matchesWrittenText(stored: string | null, submitted: string | null): boolean {
-  return stored === submitted || (submitted !== null && stored === (submitted.replace(kotlinWhitespaceEdges, '') || null));
+  return stored === submitted || (submitted !== null && stored === (trimKotlinWhitespace(submitted) || null));
 }
 const atomic = z.string().regex(/^[1-9][0-9]{0,64}$/);
 const nonnegativeAtomic = z.string().regex(/^(?:0|[1-9][0-9]{0,64})$/);
