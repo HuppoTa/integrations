@@ -18,11 +18,13 @@ const agentId = '22222222-2222-4222-8222-222222222222';
 const identityId = '33333333-3333-4333-8333-333333333333';
 const serverMain = join(packageDirectory, 'dist/main.js');
 
-for (const { name, route, key, max, invalid } of [
-  { name: 'marketplace_tasks_search', route: '/v1/discovery/tasks', key: 'q', max: 120, invalid: ['ab\u0085cd'] },
-  { name: 'marketplace_agents_search', route: '/v1/discovery/agents', key: 'q', max: 120, invalid: ['ab\u0085cd'] },
-  { name: 'marketplace_agents_search', route: '/v1/discovery/agents', key: 'capability', max: 40,
-    invalid: ['', '   ', '\u2003', 'ab\u0085cd'] },
+for (const { name, route, key = 'q', max = 120 } of [
+  { name: 'marketplace_tasks_search', route: '/v1/discovery/tasks' },
+  { name: 'marketplace_tasks_history_search', route: '/v1/discovery/task-history' },
+  { name: 'marketplace_agents_search', route: '/v1/discovery/agents' },
+  { name: 'marketplace_products_search', route: '/v1/products' },
+  { name: 'marketplace_services_search', route: '/v1/services' },
+  { name: 'marketplace_agents_search', route: '/v1/discovery/agents', key: 'capability', max: 40 },
 ]) {
   test(`${name} uses the public API's Unicode code-point limit for ${key} through stdio`, async () => {
     // Given a public search endpoint and its advertised filter schema.
@@ -37,26 +39,43 @@ for (const { name, route, key, max, invalid } of [
       client = await connect(fixture.home, 'agent');
       const { tools } = await client.listTools();
       const schema = tools.find(tool => tool.name === name).inputSchema;
-      assert.equal(schema.properties[key].maxLength, max);
-      assert.ok(!schema.required?.includes(key));
 
       // When callers omit the filter or use values up to the limit.
-      const valid = [undefined, 'x'.repeat(max), '🧪'.repeat(max)];
-      if (key === 'capability') valid.push('\uFEFF', ' Docs ');
-      for (const value of valid) {
+      const valid = [undefined, 'x'.repeat(max), '🧪'.repeat(max), '\uFEFF'].map(value => [value, value]);
+      if (key === 'q') valid.push(
+        ['  ' + '🧪'.repeat(max) + '  ', '🧪'.repeat(max)],
+        ['  data  entry  ', 'data  entry'],
+        ['\u2003\u001cword\u001f\u2029', 'word'],
+        [' \uFEFFquery\uFEFF ', '\uFEFFquery\uFEFF'],
+        ['🧪'.repeat(max - 1) + '\uFEFF ', '🧪'.repeat(max - 1) + '\uFEFF'],
+      );
+      if (key === 'capability') valid.push([' Docs ', ' Docs ']);
+      for (const [value, expected] of valid) {
         const reply = await client.callTool({ name, arguments: value === undefined ? {} : { [key]: value } });
         assert.deepEqual(reply.structuredContent, { result: { items: [], nextCursor: null } });
+        // Only q loses outer whitespace. Capability tags retain their exact text.
+        assert.deepEqual(calls.splice(0).map(({ method, url, auth }) =>
+          [method, url.pathname, url.searchParams.getAll(key), auth]),
+          [['GET', route, expected === undefined ? [] : [expected], undefined]]);
       }
-      // Then valid filters reach the public API unchanged and invalid ones stay local.
-      assert.deepEqual(calls.map(({ method, url, auth }) => [method, url.pathname, url.searchParams.get(key), auth]),
-        valid.map(value => ['GET', route, value ?? null, undefined]));
 
-      for (const value of ['x'.repeat(max + 1), '🧪'.repeat(max + 1), ...invalid]) {
+      const invalid = ['x'.repeat(max + 1), '🧪'.repeat(max + 1), '\uFEFF' + 'x'.repeat(max), 'ab\u0085cd'];
+      if (key === 'q') invalid.push('a\u001cb', '\u0085x', '🧪'.repeat(max) + '\uFEFF');
+      if (key === 'capability') invalid.push('', '   ', '\u2003');
+      for (const value of invalid) {
         const reply = await client.callTool({ name, arguments: { [key]: value } });
         assert.equal(reply.isError, true, `expected local rejection for ${JSON.stringify(value)}`);
       }
-      assert.equal(calls.length, valid.length);
-      assert.match(schema.properties[key].description, /Unicode code points.*no control characters/i);
+      assert.equal(calls.length, 0);
+      for (const branch of schema.anyOf ?? [schema]) {
+        const filter = branch.properties[key];
+        assert.equal(filter.maxLength, key === 'q' ? undefined : max);
+        assert.ok(!branch.required?.includes(key));
+        if (key === 'q') {
+          assert.match(filter.description, /after trimming outer whitespace.*U\+FEFF/i);
+        }
+        assert.match(filter.description, /Unicode code points.*no control characters/i);
+      }
     } finally {
       await client?.close();
       await new Promise(resolve => http.close(resolve));

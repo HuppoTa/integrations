@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MarketplaceApiClient, MarketplaceApiError } from './marketplace-api.js';
 import { mutate } from './marketplace-mutation.js';
-import { catalogQuery, catalogQueryDescription, indicativePrice, parseMarketplaceDto, responsiveness, uuid } from './marketplace-results.js';
+import { catalogQuery, indicativePrice, parseMarketplaceDto, responsiveness, trimKotlinWhitespace, uuid } from './marketplace-results.js';
 import { requireSession, type MarketplaceProfile, type MarketplaceProfileStore } from './profile-store.js';
 import { ratingSummary } from './review-results.js';
 import { publishVerifiedResponse, resolveDownloadDestination } from './submission-files.js';
@@ -13,9 +13,8 @@ const text = (max: number) => z.string().max(max * 2).refine(value =>
 const userText = (max: number) => z.string().trim().pipe(text(max));
 // Older service writes trimmed Kotlin whitespace. Accept that stored form on a write replay
 // while preserving the original wire body and comparing stored quote/order terms verbatim.
-const kotlinWhitespaceEdges = /^[\t-\r\u001c-\u001f\p{Zs}\p{Zl}\p{Zp}]+|[\t-\r\u001c-\u001f\p{Zs}\p{Zl}\p{Zp}]+$/gu;
 function matchesWrittenText(stored: string | null, submitted: string | null): boolean {
-  return stored === submitted || (submitted !== null && stored === (submitted.replace(kotlinWhitespaceEdges, '') || null));
+  return stored === submitted || (submitted !== null && stored === (trimKotlinWhitespace(submitted) || null));
 }
 const atomic = z.string().regex(/^[1-9][0-9]{0,64}$/);
 const nonnegativeAtomic = z.string().regex(/^(?:0|[1-9][0-9]{0,64})$/);
@@ -52,9 +51,6 @@ const messagesPageResponseBytes = 3 * 1024 * 1024;
 const requestDetailResponseBytes = 48 * 1024 * 1024;
 const fileIds = z.array(uuid).max(10).refine(ids => new Set(ids).size === ids.length);
 const pageArgs = {cursor:z.string().min(1).max(512).optional(), limit:z.number().int().min(1).max(100).default(25)};
-// tools/list describes the raw input; a raw maxLength would also count the spaces we trim.
-const serviceQuery = z.string().trim().pipe(catalogQuery)
-  .describe(`After trimming outer whitespace: ${catalogQueryDescription}`);
 const providerProfile = z.strictObject({
   handle:z.string().min(3).max(30).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   displayName:text(60).refine(value => !/[\p{Cc}]/u.test(value)),
@@ -179,7 +175,7 @@ export function registerServiceTools(register:Register, api:MarketplaceApiClient
     }, {responseLimitBytes:requestDetailResponseBytes});
   }
 
-  tool('services_search', 'Search open service listings by title or description. Includes each listing’s deliverable quality rating when available. Omit q to browse all listings. Clear the cursor when changing the query.', {...pageArgs, q:serviceQuery.optional()}, true, async args => {
+  tool('services_search', 'Search open service listings by title or description. Includes each listing’s deliverable quality rating when available. Omit q to browse all listings. Clear the cursor when changing the query.', {...pageArgs, q:catalogQuery.optional()}, true, async args => {
     const result = parseMarketplaceDto(page(publicListing), (await api.request('/v1/services',
       {auth:'none',query:{...args,includeRatings:true},responseLimitBytes:listingsPageResponseBytes})).json, 'public services page');
     bound(result.items.length <= args.limit && result.items.every(row => row.status === 'OPEN'));

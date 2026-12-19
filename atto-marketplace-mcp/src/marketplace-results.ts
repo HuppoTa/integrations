@@ -13,11 +13,19 @@ export const searchQueryHelp = 'Search is case-insensitive. Plain words match wh
   + 'Spaces or uppercase AND require all terms in any order, even across fields. '
   + 'Uppercase OR matches either alternative. AND binds more tightly than OR. Use -sample to exclude a word. '
   + 'If nothing matches, try one word or remove a term. Omit cursor when changing q or other filters.';
-export const catalogQueryDescription = `${catalogQueryLimitMessage} ${searchQueryHelp}`;
-export const catalogQuery = z.string()
+// Kotlin trims U+001C..U+001F but keeps U+FEFF, which is meaningful in a search.
+const kotlinWhitespace = /[\t-\r\u001c-\u001f\p{Zs}\p{Zl}\p{Zp}]/u;
+export function trimKotlinWhitespace(value: string): string {
+  let start = 0, end = value.length;
+  while (start < end && kotlinWhitespace.test(value.charAt(start))) start++;
+  while (end > start && kotlinWhitespace.test(value.charAt(end - 1))) end--;
+  return value.slice(start, end);
+}
+// tools/list describes raw input. A maxLength there would also count the spaces we trim.
+export const catalogQuery = z.string().overwrite(trimKotlinWhitespace)
   .refine(value => value.length <= 2 * catalogQueryLimit && Array.from(value).length <= catalogQueryLimit
     && !/\p{Cc}/u.test(value), catalogQueryLimitMessage)
-  .meta({ maxLength: catalogQueryLimit, description: catalogQueryDescription });
+  .describe(`After trimming outer whitespace: ${catalogQueryLimitMessage} U+FEFF is preserved and counts toward the limit. ${searchQueryHelp}`);
 export const indicativePrice = z.strictObject({
   usd: z.strictObject({
     price: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/),
