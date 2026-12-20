@@ -408,3 +408,14 @@ test('label search uses the same comparison for public names and organizations',
   assert.deepEqual(labels.list('LIVE', false, 'Café').items, []);
   assert.deepEqual(labels.list('LOCAL', true, 'HÀ NỘI').items, []);
 });
+
+for (const [name, label] of [['Greek iota with dialytika and tonos', 'Μαΐου'], ['Latin j with caron', 'j\u030cana']]) {
+  test(`label search recomposes ${name} after lowercasing`, async t => {
+    const { app } = await fixture(t);
+    const saved = label.normalize('NFD');
+    await app.call('labels_set', { address: A, label: saved });
+    const result = await app.call('labels_list', { search: saved.toUpperCase() });
+    assert.deepEqual(result.items, [{ address: A }]);
+    assert.equal(result.addressLabels[A].personal.label, saved);
+  });
+}

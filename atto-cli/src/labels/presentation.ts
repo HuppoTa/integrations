@@ -37,7 +37,8 @@ export function resultAddresses(value: unknown): string[] {
 // List filtering only. Keep stored names and exact destination lookup unchanged.
 // A query can end mid-word, where lowercasing Greek sigma depends on context.
 function searchKey(value: string): string {
-  return value.normalize('NFC').toLowerCase().replaceAll('ς', 'σ');
+  // Lowercasing can leave combining marks that compose only after the case change.
+  return value.normalize('NFC').toLowerCase().replaceAll('ς', 'σ').normalize('NFC');
 }
 
 export class AddressLabels {
